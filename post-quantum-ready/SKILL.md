@@ -20,7 +20,7 @@ Two modes. Pick one from the request:
 | `references/recipes.md` | turning PQ on in a specific language, server, cloud, SSH, Terraform |
 | `references/patterns.md` | **designing** app-level crypto: hybrid encryption, KMS vs app-level, webhooks, tokens, certificates, mobile, re-encryption, rollout & fallback removal |
 | `references/CRYPTO.template.md` | writing the app's crypto inventory + exceptions register |
-| `scripts/pq_scan.py` | inventory / CI gate (stdlib Python 3.8+) |
+| `scripts/pq_scan.py` | inventory / CI gate (stdlib Python 3.10+) |
 | `examples/pq-ready-node/` | tested Node 24.7+ reference: hybrid X25519+ML-KEM envelope encryption, ML-DSA webhooks, HMAC tokens, nginx, CI |
 
 ## Ground rules (both modes)

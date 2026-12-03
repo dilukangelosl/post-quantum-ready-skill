@@ -35,7 +35,7 @@ Then ask Claude, for example:
 
 ## Scanner (no Claude needed)
 
-Requires only the Python standard library, version 3.8 or later.
+Requires only the Python standard library, version 3.10 or later.
 
 ```bash
 python3 post-quantum-ready/scripts/pq_scan.py <repo>                        # grouped report
@@ -71,7 +71,7 @@ examples/vulnerable-app/            # deliberately non-PQ demo (Node, Go, nginx,
 ## Testing
 
 How this skill was validated (Dec 2026):
-- **Scanner self-test:** 80 positive and negative cases across languages. CI runs it on Python 3.8, 3.12 and 3.13.
+- **Scanner self-test:** 80 positive and negative cases across languages. CI runs it on Python 3.10, 3.12 and 3.14.
 - **Real-world precision:** run against pyjwt, golang-jwt, node-jsonwebtoken, jjwt, paramiko, nginx-proxy, bitcoinjs-lib and express. False positives were fixed: RSA signing had been misread as encryption, test fixtures, lockfiles, comments, imports, and hybrid halves. express (no crypto) is clean. paramiko's real classical-only SSH KEX stays critical while its ML-KEM hybrid is recognised.
 - **Skill tests with fresh agents:**
   - *Migrate:* an agent migrated `examples/vulnerable-app` using only the skill, going from 5 critical / 7 high findings to 0 / 0.

@@ -4,7 +4,7 @@
 Regex heuristic over source/config files: flags quantum-vulnerable public-key
 crypto (RSA, ECC, DH, DSA), legacy TLS, pre-standard Kyber, classical KMS key
 specs, weak hashes. Also counts PQ signals (ML-KEM/ML-DSA/...) already present.
-Stdlib only, Python 3.8+.
+Stdlib only, Python 3.10+.
 
   pq_scan.py [PATH] [--json] [--min-severity LEVEL] [--fail-on LEVEL] [--include-tests]
   pq_scan.py --selftest
