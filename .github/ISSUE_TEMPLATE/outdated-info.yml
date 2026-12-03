@@ -1,0 +1,16 @@
+name: Outdated or incorrect guidance
+description: A version, RFC, algorithm or recommendation is wrong or out of date.
+labels: [docs]
+body:
+  - type: input
+    id: where
+    attributes: { label: File and section, placeholder: "references/recipes.md > Go" }
+    validations: { required: true }
+  - type: textarea
+    id: correction
+    attributes: { label: What's wrong and the correct value }
+    validations: { required: true }
+  - type: input
+    id: source
+    attributes: { label: Primary source URL }
+    validations: { required: true }

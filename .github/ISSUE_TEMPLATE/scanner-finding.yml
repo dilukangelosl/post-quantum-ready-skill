@@ -1,0 +1,21 @@
+name: Scanner finding (false positive / missed pattern)
+description: The scanner flagged something it shouldn't, or missed something it should.
+labels: [scanner]
+body:
+  - type: dropdown
+    id: kind
+    attributes:
+      label: Kind
+      options: [False positive, False negative (missed), Wrong severity, Confusing message]
+    validations: { required: true }
+  - type: input
+    id: file
+    attributes: { label: File type / name, placeholder: "e.g. server.ts, nginx.conf, kms.tf" }
+    validations: { required: true }
+  - type: textarea
+    id: line
+    attributes: { label: The line(s), render: text }
+    validations: { required: true }
+  - type: textarea
+    id: expected
+    attributes: { label: What you expected }

@@ -1,0 +1,59 @@
+<svg viewBox="0 0 1024 1024" fill="none" xmlns="http://www.w3.org/2000/svg" width="1024" height="1024">
+  <defs>
+    <linearGradient id="shield-gradient" x1="220" y1="250" x2="820" y2="740" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#22D3EE" />
+      <stop offset="0.5" stop-color="#398BF3" />
+      <stop offset="1" stop-color="#8B5CF6" />
+    </linearGradient>
+    <linearGradient id="orbit-gradient" x1="60" y1="620" x2="965" y2="350" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#22D3EE" />
+      <stop offset="0.52" stop-color="#80C7FA" />
+      <stop offset="1" stop-color="#8B5CF6" />
+    </linearGradient>
+    <clipPath id="lattice-clip">
+      <path d="M512 174C435 230 340 265 232 282V501C232 671 327 774 512 863C697 774 792 671 792 501V282C684 265 589 230 512 174Z" />
+    </clipPath>
+  </defs>
+  <g id="orbit-back">
+    <ellipse cx="512" cy="484" rx="480" ry="142" transform="rotate(-17 512 484)" stroke="url(#orbit-gradient)" stroke-width="22" opacity="0.55" />
+  </g>
+  <g id="shield">
+    <path d="M499 122Q512 112 525 122C610 185 704 223 809 246Q829 251 829 273V501C829 692 718 811 522 901Q512 907 502 901C306 811 195 692 195 501V273Q195 251 215 246C320 223 414 185 499 122Z" fill="url(#shield-gradient)" />
+    <g id="lattice" clip-path="url(#lattice-clip)" stroke="#FFFFFF" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" opacity="0.78">
+      <path d="M247 330V587M374 262V770M512 192V840M650 262V770M777 330V587" />
+      <path d="M247 330L512 192L777 330M247 461L650 262M247 587L777 330M374 670L777 461M374 804L777 587M512 840L650 770" />
+      <path d="M374 262L777 461M247 330L777 587M247 461L650 670M247 587L650 804M374 770L512 840" />
+      <g id="nodes" fill="#FFFFFF" stroke="none">
+        <circle cx="512" cy="192" r="18" />
+        <circle cx="374" cy="262" r="15" />
+        <circle cx="650" cy="262" r="15" />
+        <circle cx="247" cy="330" r="15" />
+        <circle cx="512" cy="330" r="15" />
+        <circle cx="777" cy="330" r="15" />
+        <circle cx="374" cy="398" r="15" />
+        <circle cx="650" cy="398" r="15" />
+        <circle cx="247" cy="461" r="15" />
+        <circle cx="512" cy="467" r="15" />
+        <circle cx="777" cy="461" r="15" />
+        <circle cx="374" cy="533" r="15" />
+        <circle cx="650" cy="533" r="15" />
+        <circle cx="247" cy="587" r="15" />
+        <circle cx="512" cy="608" r="15" />
+        <circle cx="777" cy="587" r="15" />
+        <circle cx="374" cy="670" r="15" />
+        <circle cx="650" cy="670" r="15" />
+        <circle cx="512" cy="741" r="15" />
+        <circle cx="374" cy="770" r="15" />
+        <circle cx="650" cy="770" r="15" />
+        <circle cx="512" cy="840" r="15" />
+      </g>
+    </g>
+    <g id="checkmark" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M391 492L481 575L688 387" stroke="url(#shield-gradient)" stroke-width="90" />
+      <path d="M391 492L481 575L688 387" stroke="#FFFFFF" stroke-width="62" />
+    </g>
+  </g>
+  <g id="orbit-front">
+    <path d="M52.97 624.34C75.91 699.33 300.02 697.29 553.52 619.79C807.03 542.29 993.97 418.65 971.03 343.66" stroke="url(#orbit-gradient)" stroke-width="22" stroke-linecap="round" />
+  </g>
+</svg>
