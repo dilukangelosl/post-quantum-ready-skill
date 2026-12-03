@@ -1,0 +1,10 @@
+{
+  "name": "pq-ready-node-example",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=24.7.0" },
+  "scripts": {
+    "test": "node test/crypto.test.mjs",
+    "pq-scan": "python3 tools/pq_scan.py . --fail-on high"
+  }
+}

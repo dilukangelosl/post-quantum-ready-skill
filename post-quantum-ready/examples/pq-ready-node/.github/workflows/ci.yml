@@ -1,0 +1,13 @@
+# Example CI for an app (copy into your app repo; this file is not run from the skill repo)
+name: ci
+on: [push, pull_request]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version-file: .nvmrc }
+      - run: node -e "require('crypto').generateKeyPairSync('ml-kem-768')"   # fail fast if runtime lacks PQC
+      - run: npm test
+      - run: npm run pq-scan   # tools/pq_scan.py copied from the skill; it skips itself

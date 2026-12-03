@@ -1,97 +1,130 @@
 ---
 name: post-quantum-ready
-description: Use when building a new application that uses cryptography (TLS, JWT, signing, key exchange, encryption, certificates, SSH, wallets) OR when auditing/migrating an existing codebase to post-quantum cryptography (PQC). Finds quantum-vulnerable RSA/ECC/DH usage, ranks it, and gives concrete replacements (ML-KEM, ML-DSA, SLH-DSA, X25519MLKEM768 hybrid TLS). Triggers: "post-quantum", "PQC", "quantum safe", "quantum ready", "migrate RSA", "ML-KEM", "Kyber", "Dilithium", "harvest now decrypt later", "crypto inventory", "CBOM".
+description: Use when building a new application that uses cryptography (TLS, JWT/tokens, signing, webhooks, key exchange, encryption at rest, certificates, SSH, KMS, wallets) OR when auditing/migrating an existing codebase to post-quantum cryptography (PQC). Finds quantum-vulnerable RSA/ECC/DH usage with a scanner, ranks it by harvest-now-decrypt-later risk, and gives concrete, tested replacements (ML-KEM, ML-DSA, SLH-DSA, X25519MLKEM768 hybrid TLS). Triggers: "post-quantum", "PQC", "quantum safe", "quantum ready", "migrate RSA", "ML-KEM", "Kyber", "Dilithium", "harvest now decrypt later", "crypto inventory", "CBOM".
 metadata:
   author: Diluk Angelo
-  version: 1.0.0
+  version: 1.1.0
 ---
 
 # Post-Quantum Ready
 
 Two modes. Pick one from the request:
 
-- **NEW** — designing/writing a new app → follow *Build it PQ-ready* below.
-- **MIGRATE** — existing codebase → follow *Find & migrate* below.
+- **NEW**: designing or writing a new app. Follow *Build it PQ-ready*.
+- **MIGRATE**: existing codebase. Follow *Find & migrate*.
 
-Background and dates: `references/why-now.md`. Algorithm choices: `references/algorithms.md`.
-Per-language/server recipes: `references/recipes.md`.
+| File | Read when |
+|---|---|
+| `references/why-now.md` | someone asks "why now / what are the deadlines" |
+| `references/algorithms.md` | choosing algorithms, parameter sets, codepoints |
+| `references/recipes.md` | turning PQ on in a specific language, server, cloud, SSH, Terraform |
+| `references/patterns.md` | **designing** app-level crypto: hybrid encryption, KMS vs app-level, webhooks, tokens, certificates, mobile, re-encryption, rollout & fallback removal |
+| `references/CRYPTO.template.md` | writing the app's crypto inventory + exceptions register |
+| `scripts/pq_scan.py` | inventory / CI gate (stdlib Python 3.8+) |
+| `examples/pq-ready-node/` | tested Node 24.7+ reference: hybrid X25519+ML-KEM envelope encryption, ML-DSA webhooks, HMAC tokens, nginx, CI |
 
 ## Ground rules (both modes)
 
-1. **Never roll your own crypto.** Use the platform/library PQC implementation (OpenSSL 3.5+, Go 1.24+, Node 24.5+/22.20+, Java 24+/27+, BoringSSL, AWS-LC, rustls, liboqs only for experiments).
-2. **Key exchange first, signatures second.** Encrypted traffic recorded today can be decrypted later ("harvest now, decrypt later"). Forged signatures only matter once a quantum computer exists. So: ML-KEM / hybrid TLS now; ML-DSA as libraries & CAs allow.
-3. **Hybrid during transition.** Use `X25519MLKEM768` (classical + PQ) for key agreement, not pure classical and not pure PQ, unless a standard (e.g. CNSA 2.0) says otherwise.
-4. **Symmetric & hashes are fine at size:** AES-256-GCM, ChaCha20-Poly1305, SHA-256/384/512, SHA-3, HMAC-SHA-256+. Upgrade AES-128 → AES-256 for long-lived data.
-5. **Crypto agility:** algorithm choice lives in config, not hard-coded; every ciphertext/signature/key carries an algorithm identifier so you can rotate.
-6. **Done = classical fallback disabled.** Supporting ML-KEM while still accepting classical-only handshakes leaves a downgrade path. Track that as the final step.
+1. **Don't invent crypto.** Use the platform implementation (OpenSSL 3.5+, Go 1.24+, Node 24.7+, JDK 24+/27, .NET 10, BoringSSL/AWS-LC, rustls). Prefer, in order: (a) PQ TLS / managed KMS, (b) a standard hybrid API (HPKE with ML-KEM or X-Wing, Node 24.22+/26.10+ WebCrypto hybrid KEM, GCP `KEM_XWING`), (c) only if neither exists, the documented combiner in `references/patterns.md`, copied exactly, with its tests.
+2. **Key exchange first, signatures second.** Traffic recorded today can be decrypted later ("harvest now, decrypt later", HNDL). Forged signatures only matter once a quantum computer exists, but long-lived signing keys (roots, firmware, code signing, keys valid for years) take years to rotate, so plan them now.
+3. **Hybrid during transition.** Key agreement uses `X25519MLKEM768` (classical + PQ), not classical-only, and not pure PQ unless a mandate (e.g. CNSA 2.0) requires it.
+4. **Symmetric crypto and hashes are fine at size:** AES-256-GCM, ChaCha20-Poly1305, SHA-256+, SHA-3, HMAC-SHA-256+, HKDF, Argon2id. Use AES-256 rather than AES-128 for long-lived data.
+5. **Crypto agility:** algorithms live in config/one module; every ciphertext, signature, token and key carries an algorithm id + key id (`alg`, `kid`, version), so rotation is a config change.
+6. **Fallback is a phase, not the end state.** Recipes ship `PQ-hybrid first, classical last` so old clients still connect. *Done* = you measured the negotiated group (patterns.md → "Rollout") and removed the classical fallback, or recorded why not.
+7. **Exceptions are written down.** Anything that can't move yet goes in `CRYPTO.md` (owner, reason, review date) and `.pq-scan-ignore`.
 
 ## NEW: Build it PQ-ready
 
-Apply this checklist while designing. Put the answers in the app's README / ADR.
+Decide each row, then record it in `CRYPTO.md` (template: `references/CRYPTO.template.md`).
 
-| Concern | Use | Avoid |
-|---|---|---|
-| TLS (server & client) | TLS 1.3 only, groups `X25519MLKEM768:X25519` (OpenSSL 3.5+ / Go 1.24+ default) | TLS ≤1.2, RSA key exchange, static DH |
-| App-level key exchange / envelope encryption | ML-KEM-768 (hybrid with X25519 via HPKE or a KEM combiner) → AES-256-GCM | RSA-OAEP, raw ECDH-only |
-| Signatures (tokens, documents, releases) | ML-DSA-65 (FIPS 204); SLH-DSA (FIPS 205) for long-lived roots / firmware / code signing | RSA-PKCS1, ECDSA, Ed25519 as the *only* option for new long-lived keys |
-| JWT / sessions | Short-lived; prefer HMAC-SHA-256 (symmetric, PQ-safe) or opaque tokens when issuer == verifier; ML-DSA JWS (`alg` "ML-DSA-65", IETF draft) when public verification needed; keep `kid`+`alg` agile | Long-lived RS256/ES256 tokens |
-| Data at rest | AES-256-GCM, keys wrapped by KMS/HSM; ML-KEM key wrapping where KMS supports it | RSA-wrapped DEKs on long-retention data |
-| Passwords | Argon2id / scrypt / bcrypt (unchanged) | — |
-| SSH | `mlkem768x25519-sha256` (OpenSSH 10 default) or `sntrup761x25519-sha512` | `diffie-hellman-group*`, `ssh-rsa` only |
-| Certificates / PKI | Plan for ML-DSA certs / Merkle Tree Certs; keep chains short; automate renewal (ACME) | Manual long-lived certs |
-| Blockchain / wallets | Keep secp256k1 where the chain mandates it, but isolate signing behind an interface; avoid address reuse (exposes pubkey); track the chain's PQ roadmap | Assuming on-chain ECDSA is PQ-safe |
+| Concern | Use today | Avoid | Details |
+|---|---|---|---|
+| Inbound TLS (edge/server) | TLS 1.3, groups `X25519MLKEM768:X25519`; log negotiated group | TLS ≤1.1; groups list without ML-KEM | recipes.md (nginx, Go, Node…) |
+| Outbound TLS (to DBs, APIs, partners) | Runtime that offers X25519MLKEM768 by default (OpenSSL 3.5, Go 1.24, Node 24.5, JDK 27) | Pinning classical curves | recipes.md |
+| TLS certificate | ECDSA P-256 from a public CA **today** (record as exception); move to ML-DSA / Merkle Tree Certs when CAs + clients support them | Long-lived manual certs | patterns.md → Certificates |
+| Data at rest | KMS/HSM envelope encryption (AES-256-GCM DEKs) when the server can call KMS; **app-level hybrid KEM** only for offline / end-to-end / "server must not decrypt" cases | RSA-OAEP / ECIES wrapping | patterns.md → Encryption at rest |
+| Tokens (sessions, mobile access) | Issuer == verifier → HMAC (HS256) or opaque tokens, short TTL, `kid`; third parties verify → ML-DSA JWS (RFC 9964) or KMS-held ML-DSA | Long-lived RS256/ES256 | patterns.md → Tokens |
+| Webhooks / outbound signatures | Per-partner HMAC-SHA-256 (simplest, PQ-safe) or ML-DSA-65 with context string, `id.timestamp.body`, dual-sign on rotation | ECDSA/RSA keys valid for years | patterns.md → Webhooks |
+| Documents / releases / firmware signing | ML-DSA-65; SLH-DSA or LMS/XMSS for roots, firmware, code signing | RSA/ECDSA-only for new long-lived keys | algorithms.md |
+| Passwords | Argon2id / scrypt / bcrypt (unchanged) | — | — |
+| SSH | `KexAlgorithms mlkem768x25519-sha256,sntrup761x25519-sha512,...` (OpenSSH 9.9+/10 default); ed25519 host keys (no PQ host keys yet → exception) | `diffie-hellman-group*`, `ssh-rsa` | recipes.md → SSH |
+| Mobile clients | Verify the HTTP stack offers X25519MLKEM768 (iOS 26+ system TLS; Android: check OkHttp/Conscrypt/Cronet version) | Assuming the server alone makes the link PQ | patterns.md → Mobile |
+| Blockchain / wallets | Chain-mandated secp256k1/Ed25519: isolate signer behind one interface, no address reuse, follow the chain's PQ plan; make all off-chain crypto PQ now | Treating on-chain ECDSA as PQ-safe | recipes.md → Blockchain |
 
-Also for new apps:
-- Add a `CRYPTO.md` (or section) listing every algorithm, where it's used, data lifetime, and the swap plan. This *is* your crypto inventory / CBOM seed.
-- Pin minimum runtime versions in CI (e.g. `go 1.24`, `node >=24.5`, OpenSSL ≥3.5 in base image).
-- Add a CI check: run `scripts/pq_scan.py --fail-on high` (see below) so no new RSA/ECC sneaks in.
+**NEW deliverables** (produce all of them):
+1. `CRYPTO.md`, filled from the template: every algorithm, where it is used, data lifetime, key storage, rotation plan, exceptions.
+2. Edge/TLS config (nginx/Caddy/LB) with PQ groups + negotiated-group logging.
+3. One crypto module that owns all public-key crypto (see `examples/pq-ready-node/src/crypto.mjs`), with a round-trip + tamper test.
+4. Pinned runtimes: `engines`/`go`/base image with OpenSSL ≥ 3.5, plus a CI step that fails if the runtime lacks ML-KEM.
+5. CI gate: copy `scripts/pq_scan.py` to `tools/pq_scan.py` (it skips itself) and run `python3 tools/pq_scan.py . --fail-on high`.
 
 ## MIGRATE: Find & migrate
 
-### Step 1 — Inventory (automated)
+### Step 1: Inventory
 
 ```bash
-python3 <skill-dir>/scripts/pq_scan.py <repo-path>            # human-readable report
-python3 <skill-dir>/scripts/pq_scan.py <repo-path> --json      # machine-readable (CBOM seed)
-python3 <skill-dir>/scripts/pq_scan.py <repo-path> --fail-on high   # CI gate, exit 1 on findings
+python3 <skill-dir>/scripts/pq_scan.py <repo>                        # report, grouped by severity/file
+python3 <skill-dir>/scripts/pq_scan.py <repo> --min-severity medium  # hide low
+python3 <skill-dir>/scripts/pq_scan.py <repo> --json > pq-inventory.json   # CBOM seed
+python3 <skill-dir>/scripts/pq_scan.py <repo> --fail-on high         # CI gate (exit 1)
 ```
 
-The scanner is a regex heuristic (stdlib only). It finds RSA/ECDSA/ECDH/DH/DSA/Ed25519/secp256k1 APIs, JWT RS*/ES*/PS*/EdDSA algs, PEM private keys and certs, weak TLS config, SSH key types, Kyber draft codepoints, and AES-128/SHA-1/MD5. Each finding has severity + suggested replacement. **Then read the flagged code** — the scanner cannot see crypto hidden inside dependencies, cloud services, HSMs, or config outside the repo.
+What the scanner does and doesn't do:
+- Regex heuristic over code and config in about 40 languages/formats. It flags RSA/ECDH/DH/DSA/ECDSA/EdDSA/secp256k1 APIs, JWT RS*/ES*/PS*/EdDSA/ECDH-ES, committed private keys, TLS versions and group lists, SSH KEX and host keys, KMS key specs, Kyber drafts, classical crypto dependencies, AES-128, MD5 and SHA-1.
+- Downgrades to **low**, with a tag: test/fixture/example paths, comment lines, import lines, and classical key exchange in a file that actually calls ML-KEM (likely the classical half of a hybrid, so verify it).
+- Can't see crypto inside dependencies, cloud services, HSMs or binaries. String literals that mention algorithms can produce false hits; suppress those.
+- Suppress accepted findings with a `pq-scan: ignore` comment on the line, or a `.pq-scan-ignore` file at the scan root (`<glob> [rule-id]  # reason, owner, date`). Use the file for JSON and other configs that can't hold comments.
 
-Also check (manually, list them in the inventory):
-- Dependencies: TLS libraries & versions (`openssl version`, lockfiles, base Docker images).
-- Live endpoints: `openssl s_client -connect host:443 -groups X25519MLKEM768 </dev/null 2>&1 | grep -i 'group\|Negotiated'` (needs OpenSSL 3.5+). Success = PQ key agreement offered.
-- Cloud KMS / HSM key specs, CA/cert profiles, SSH host keys, VPNs, DB TLS, message brokers, third-party APIs.
+Then **read the flagged code**, and check what the scanner can't see:
+- Runtime/library versions: `openssl version`, `nginx -V 2>&1 | grep -i openssl`, `node -p process.versions.openssl`, `go version`, `java -version`, base Docker images, lockfiles.
+- Live endpoints (needs local OpenSSL ≥ 3.5):
+  ```bash
+  openssl s_client -connect HOST:443 -servername HOST -groups X25519MLKEM768 -tls1_3 </dev/null 2>&1 | grep -q 'group: X25519MLKEM768' && echo "PQ OK" || echo "NOT PQ"
+  ```
+- Cloud KMS/HSM key specs, CA/cert profiles, SSH host keys, VPNs, DB/broker TLS, third-party APIs, mobile client TLS stacks.
 
-### Step 2 — Prioritize
+### Step 2: Prioritize
 
-Rank each finding by **(data secrecy lifetime) × (exposure)**:
+Rank by **how long the secret must stay secret** (for encryption) or **how long the key stays valid** (for signatures), times exposure:
 
-1. **Critical** — key exchange / encryption protecting data that must stay secret > 5 years, over public networks (HNDL risk). TLS termination, RSA-OAEP / ECIES encrypting stored secrets, VPN.
-2. **High** — long-lived signing keys: root/intermediate CAs, code/firmware signing, release signing, wallet/custody keys, SSO/IdP signing keys.
-3. **Medium** — short-lived auth signatures (JWT, session tokens, webhooks), internal service TLS.
-4. **Low** — legacy hashes/ciphers already PQ-tolerable at larger sizes (AES-128 → 256, SHA-1/MD5 is a *classical* problem, fix anyway).
+| Priority | What | Examples |
+|---|---|---|
+| **Critical** | Key exchange / public-key encryption protecting data that must stay secret more than ~5 years, over networks | Public TLS group config, RSA-OAEP/ECIES on stored PII, VPN, X25519-only app protocols |
+| **High** | Long-lived signing keys (valid ≥ 1 year), legacy TLS, classical KMS keys | Root/intermediate CA, code/firmware/release signing, IdP/SSO keys, webhook keys valid for years, custody keys |
+| **Medium** | Short-lived auth signatures, SSH KEX, TLS 1.2 floor, crypto deps | JWTs ≤ 1 day, session signing, internal mTLS |
+| **Low** | Informational / classical hygiene | AES-128 → 256, MD5/SHA-1, SSH host keys (no PQ option yet) |
 
-### Step 3 — Migrate (cheapest wins first)
+The scanner's severities follow this table, but it can't know lifetimes. Raise a finding's priority when its data or key lives long.
 
-1. **Upgrade runtimes/libraries** → hybrid PQ TLS usually turns on by default (OpenSSL 3.5, Go 1.24, Node 24.5/22.20, Java 27, rustls 0.23.27, nginx built on OpenSSL 3.5, Caddy 2.10, Traefik 3.4.2). See `references/recipes.md`.
-2. **Put a PQ-terminating edge in front** of legacy services (Cloudflare, AWS ALB/CloudFront with PQ policies, an nginx/Caddy proxy on OpenSSL 3.5) and tunnel internal traffic through PQ links while the rest is migrated.
-3. **Replace app-level key exchange/encryption** with ML-KEM-768 hybrid → AES-256-GCM. Re-encrypt long-retention data under new keys.
-4. **Introduce agility** — wrap crypto behind one module; tag outputs with alg IDs; support dual-verify (classical + ML-DSA) during rollover.
-5. **Signatures** — move long-lived signing keys to ML-DSA-65 / SLH-DSA as your KMS/HSM/CA supports; issue dual (composite or parallel) signatures during transition.
-6. **Disable classical fallback** once clients are upgraded. Measure first (log negotiated group).
+### Step 3: Migrate (cheapest wins first)
 
-### Step 4 — Verify
+1. **Upgrade runtimes/libraries.** Hybrid PQ TLS usually turns on by default (versions in recipes.md). Then remove any hard-coded classical-only group/curve lists.
+2. **Put a PQ-terminating edge in front** of anything you can't upgrade yet (Cloudflare, AWS ALB/NLB/CloudFront PQ policies, nginx/Caddy on OpenSSL 3.5), and tunnel internal traffic over PQ links.
+3. **Replace app-level key exchange/encryption** (patterns.md → Encryption at rest):
+   - Use KMS envelope encryption, or the hybrid KEM pattern.
+   - Keep a **dual-read period**: decrypt both old and new formats (switch on the `alg` field), write only the new one, re-encrypt in the background, then delete the old keys.
+   - The recipient key format changes (one RSA key becomes an X25519 + ML-KEM pair), so update every caller and key-distribution path.
+4. **Introduce agility.** Put all crypto behind one module and tag outputs with `alg`/`kid`.
+5. **Signatures.** Move long-lived keys to ML-DSA-65 / SLH-DSA as your KMS/HSM/CA/runtime supports. Dual-sign (classical + ML-DSA) while verifiers upgrade. Where a counterpart can't verify ML-DSA yet, use per-party HMAC (PQ-safe) or record an exception.
+6. **Remove classical fallback** once the measured share of non-PQ handshakes is acceptable (patterns.md → Rollout).
 
-- Re-run `pq_scan.py`; remaining findings must each be fixed or have a written exception (owner, reason, deadline).
-- Test endpoints with the `openssl s_client -groups X25519MLKEM768` command above.
-- Check logs/metrics for negotiated TLS group share.
-- Add the `--fail-on high` CI gate.
+Language-specific traps are in recipes.md. Examples: Go needs 1.24 for `crypto/mlkem`, `crypto/hkdf` and `tls.X25519MLKEM768`, and 1.27 for `crypto/mldsa`. Node needs 24.7 for the ML-KEM/ML-DSA APIs, and its `hkdfSync` caps `info` at 1024 bytes. Terraform's `tls_private_key` has no PQ algorithms.
 
-## Output format when using this skill
+### Step 4: Verify
 
-Deliver:
-1. Findings table: file:line, what, severity, replacement.
-2. A prioritized migration plan (Step 2 order) with concrete code/config diffs for the top items.
-3. Exceptions list (things that can't move yet, and why — e.g. blockchain-mandated secp256k1, HSM without ML-DSA).
-4. Keep claims about library versions tied to `references/recipes.md`; if unsure, tell the user to verify against release notes — this field moves fast.
+- Re-run the scanner. Every remaining critical/high finding is either fixed or listed in `CRYPTO.md` + `.pq-scan-ignore` with an owner, reason and date.
+- Run the tests for every changed crypto path (round-trip + tamper + old-format read).
+- Test endpoints with the `openssl s_client` check above, and log the negotiated group in production.
+- Add the CI gate (`--fail-on high`).
+
+## Output format
+
+**MIGRATE**: deliver
+1. A findings table: file:line, what, severity (after lifetime adjustment), replacement.
+2. A prioritized plan in Step 2 order, with concrete diffs for the top items (applied, if asked to change code).
+3. An exceptions list (in `CRYPTO.md`, mirrored in `.pq-scan-ignore`).
+4. Scanner before/after counts and test results.
+
+**NEW**: the five deliverables listed above.
+
+Version claims change fast. Tie them to `references/recipes.md` ("as of" date), and tell the user to confirm against release notes before pinning.

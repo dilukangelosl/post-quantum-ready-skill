@@ -1,8 +1,25 @@
 name: selftest
 on: [push, pull_request]
 jobs:
-  test:
+  scanner:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix: { python: ["3.8", "3.12", "3.13"] }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "${{ matrix.python }}" }
+      - run: python post-quantum-ready/scripts/pq_scan.py --selftest
+      - name: example's vendored scanner is in sync
+        run: cmp post-quantum-ready/scripts/pq_scan.py post-quantum-ready/examples/pq-ready-node/tools/pq_scan.py
+      - name: demo vulnerable app must fail the gate
+        run: "! python post-quantum-ready/scripts/pq_scan.py examples/vulnerable-app --include-tests --fail-on high > /dev/null"
+      - name: PQ-ready example must pass the gate
+        run: python post-quantum-ready/scripts/pq_scan.py post-quantum-ready/examples/pq-ready-node --include-tests --fail-on high
+  node-example:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: python3 post-quantum-ready/scripts/pq_scan.py --selftest
+      - uses: actions/setup-node@v4
+        with: { node-version: "24" }
+      - run: node post-quantum-ready/examples/pq-ready-node/test/crypto.test.mjs
