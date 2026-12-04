@@ -69,7 +69,7 @@ python3 post-quantum-ready/scripts/pq_scan.py path/to/repo --fail-on high
 
 ```text
 $ python3 post-quantum-ready/scripts/pq_scan.py examples/vulnerable-app --include-tests
-PQ readiness scan: 6 files | critical=6, high=4, medium=8, low=4 | suppressed=0 | PQ usage lines already present: 0
+PQ readiness scan: 6 files | critical=6, high=4, medium=10, low=2 | suppressed=0 | PQ usage lines already present: 0
 
 By rule:
   critical tls-classical-groups      3  -> Groups X25519MLKEM768:X25519 (keep MLKEM first)
@@ -97,10 +97,11 @@ By rule:
 
 ## Why now
 
-- **Dec 2, 2026:** Amazon, Anthropic, Apple, Cloudflare, Google, Microsoft, OpenAI and Oracle jointly urged migration to NIST PQC *"as soon as possible"*, alongside an NSA / CISA / ONCD advisory.
+- **Dec 2, 2026:** NSA / CISA / ONCD said AI companies disclosed *"discoveries that impact the security of some cryptography currently in use"*. NSA issued six immediate actions: inventory, TLS 1.3 + PQ, PQ roots (interim RSA-3072/P-384), reissue certificates, apply vendor PQC updates, isolate what can't be upgraded. Amazon, Anthropic, Apple, Cloudflare, Google, Microsoft, OpenAI and Oracle backed it. Some cryptographers read it as a warning about 256-bit ECC (P-256, X25519, Ed25519); NSA hasn't confirmed that.
 - **US EO 14412:** PQ key establishment by **2030-12-31** and PQ signatures by **2031-12-31** for high-value federal systems. Contractors must comply by 2030.
 - **NIST IR 8547 (final):** RSA and elliptic-curve crypto deprecated after **2030**, disallowed after **2035**.
-- **Cloudflare:** two-thirds or more of human traffic already uses PQ key agreement. Full-PQ target: **2029**.
+- **Cloudflare:** 73% of human traffic already uses PQ key agreement. Full-PQ target moved from 2029 to **2027**.
+- **OpenSSH 10.6:** PQ host and user keys (`ssh-mldsa44-ed25519`) are now available, so SSH can be fully PQ.
 
 Details and primary sources: [`references/why-now.md`](post-quantum-ready/references/why-now.md).
 

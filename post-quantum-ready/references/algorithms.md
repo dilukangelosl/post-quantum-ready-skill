@@ -21,9 +21,14 @@
 | `mlkem768x25519-sha256` | SSH KEX (OpenSSH 9.9+, default in 10.0) | — |
 | X-Wing (`KEM_XWING`) | General-purpose hybrid KEM (ML-KEM-768 + X25519), IETF draft-connolly-cfrg-xwing-kem; GCP KMS, HPKE | — |
 | `sntrup761x25519-sha512` | SSH KEX (OpenSSH 9.0+) | — |
+| `ssh-mldsa44-ed25519` | SSH host/user/CA keys, composite ML-DSA-44 + Ed25519 (OpenSSH 10.6+; CA use 10.6p2+) | — |
 | Composite ML-DSA (e.g. ML-DSA-65 + Ed25519/ECDSA) | X.509 / signatures (IETF lamps drafts) | — |
 
 **Obsolete, remove:** `X25519Kyber768Draft00` (`0x6399`) and `SecP256r1Kyber768Draft00` (`0x639A`). IANA marks them obsolete, replaced by RFC 10024. Remove any `kyber*` pre-standard names too.
+
+## Interim classical sizes
+
+Use these only where PQ isn't available yet, and record an exception. The Dec 2026 NSA advisory makes **RSA-3072 or P-384** the base size for roots. It treats P-384/P-521 as the only acceptable curves. Some cryptographers read it as a sign that 256-bit curves (P-256, X25519, Ed25519) may be weaker than thought, but the NSA hasn't confirmed that (why-now.md). Hybrid `X25519MLKEM768` is still the right key exchange, because the ML-KEM half protects it either way.
 
 ## Quantum-vulnerable → replacement
 
@@ -33,7 +38,7 @@
 | ECDH / X25519 / DH / FFDH alone | X25519MLKEM768 hybrid |
 | ECIES | HPKE with ML-KEM / X-Wing (or the combiner in patterns.md) + AES-256-GCM; KMS envelope if the server can call KMS |
 | RSA / ECDSA / EdDSA signatures | ML-DSA-65 (composite / dual-sign during transition); HMAC where both sides share a secret |
-| Long-lived roots, firmware, code signing | SLH-DSA or LMS/XMSS, or ML-DSA-87 |
+| Long-lived roots, firmware, code signing | SLH-DSA or LMS/XMSS, or ML-DSA-87 (interim, if unavailable: RSA-3072+/P-384) |
 | DSA | Remove (already broken/deprecated classically) |
 
 ## Still fine (resize if needed)

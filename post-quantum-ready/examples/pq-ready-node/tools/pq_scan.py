@@ -102,10 +102,10 @@ RULES = [
      r"\b(diffie-hellman-group\d+-sha\d+|diffie-hellman-group-exchange-sha\d+|curve25519-sha256(@libssh\.org)?|ecdh-sha2-nistp\d+)\b",
      "Classical SSH key exchange",
      "KexAlgorithms mlkem768x25519-sha256,sntrup761x25519-sha512 first (OpenSSH 9.9+/10); classical last only as fallback"),
-    ("ssh-host-key", "low",
+    ("ssh-host-key", "medium",
      r"(\b(ssh-rsa|ssh-dss|ssh-ed25519|ecdsa-sha2-nistp\d+)\b|^\s*HostKey\s+\S*ssh_host_(rsa|dsa|ecdsa|ed25519)_key)",
-     "Classical SSH host/user key (no PQ SSH keys in OpenSSH yet)",
-     "Accepted exception for now: prefer ed25519, drop ssh-rsa/ssh-dss, make sure KEX is PQ"),
+     "Classical SSH host/user key",
+     "OpenSSH 10.6+: ssh-keygen -t mldsa44-ed25519; list ssh-mldsa44-ed25519 first in HostKeyAlgorithms/PubkeyAcceptedAlgorithms; drop ssh-rsa/ssh-dss"),
     ("kyber-draft", "medium",
      r"(X25519Kyber768Draft00|x25519_kyber768|\bkyber(512|768|1024)\b|0x6399|\bp256_kyber|Kyber768Draft)",
      "Pre-standard Kyber draft", "Standard ML-KEM-768 / X25519MLKEM768 (0x11EC)"),
@@ -180,9 +180,11 @@ def scan_text(text, path="<text>", include_tests=False):
             if rid == "crypto-dependency" and not _is_manifest(path):
                 continue
             if rx.search(line):
-                hybrid = rid in HYBRID_HALF and (file_has_kem or line_has_kem)
+                hybrid = (rid in HYBRID_HALF and (file_has_kem or line_has_kem)) or \
+                         (rid == "ssh-host-key" and "mldsa44-ed25519" in line)  # classical fallback next to the PQ hybrid key
                 notes = [t for t, on in (("test path", testy), ("comment", is_comment), ("import", is_import and rid != "ecc-encryption"),
-                                          ("likely hybrid w/ ML-KEM: verify", hybrid)) if on]
+                                          ("likely hybrid w/ ML-KEM: verify", hybrid and rid != "ssh-host-key"),
+                                          ("PQ hybrid key on same line: verify", hybrid and rid == "ssh-host-key")) if on]
                 findings.append({"file": path, "line": n, "rule": rid,
                                  "severity": "low" if notes else sev, "notes": notes, "test_path": testy, "likely_hybrid": hybrid,
                                  "what": what, "replace_with": repl, "snippet": line.strip()[:160]})
@@ -392,6 +394,12 @@ def selftest():
     # the skill's own hybrid SSH recipe: classical fallback on the same line as mlkem -> low
     assert sev("KexAlgorithms mlkem768x25519-sha256,sntrup761x25519-sha512,curve25519-sha256", "sshd_config") == \
         [("ssh-kex", "low", ("likely hybrid w/ ML-KEM: verify",))]
+    # SSH: PQ hybrid host key (OpenSSH 10.6) is not flagged; classical fallback beside it is low
+    assert sev("HostKeyAlgorithms ssh-mldsa44-ed25519", "ssh_config") == []
+    assert sev("HostKey /etc/ssh/ssh_host_mldsa44-ed25519_key", "sshd_config") == []
+    assert sev("HostKeyAlgorithms ssh-mldsa44-ed25519,ssh-ed25519", "sshd_config") == \
+        [("ssh-host-key", "low", ("PQ hybrid key on same line: verify",))]
+    assert sev("HostKey /etc/ssh/ssh_host_ed25519_key", "sshd_config") == [("ssh-host-key", "medium", ())]
     # import lines and comments are low
     assert sev('import "crypto/ecdh"', "a.go") == [("classical-key-agreement", "low", ("import",))]
     assert sev("# old: rsa.EncryptOAEP(...)", "a.py")[0][1] == "low"

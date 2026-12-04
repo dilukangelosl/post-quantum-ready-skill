@@ -3,7 +3,7 @@ name: post-quantum-ready
 description: Use when building a new application that uses cryptography (TLS, JWT/tokens, signing, webhooks, key exchange, encryption at rest, certificates, SSH, KMS, wallets) OR when auditing/migrating an existing codebase to post-quantum cryptography (PQC). Finds quantum-vulnerable RSA/ECC/DH usage with a scanner, ranks it by harvest-now-decrypt-later risk, and gives concrete, tested replacements (ML-KEM, ML-DSA, SLH-DSA, X25519MLKEM768 hybrid TLS). Triggers: "post-quantum", "PQC", "quantum safe", "quantum ready", "migrate RSA", "ML-KEM", "Kyber", "Dilithium", "harvest now decrypt later", "crypto inventory", "CBOM".
 metadata:
   author: Diluk Angelo
-  version: 1.1.0
+  version: 1.2.0
 ---
 
 # Post-Quantum Ready
@@ -26,12 +26,13 @@ Two modes. Pick one from the request:
 ## Ground rules (both modes)
 
 1. **Don't invent crypto.** Use the platform implementation (OpenSSL 3.5+, Go 1.24+, Node 24.7+, JDK 24+/27, .NET 10, BoringSSL/AWS-LC, rustls). Prefer, in order: (a) PQ TLS / managed KMS, (b) a standard hybrid API (HPKE with ML-KEM or X-Wing, Node 24.22+/26.10+ WebCrypto hybrid KEM, GCP `KEM_XWING`), (c) only if neither exists, the documented combiner in `references/patterns.md`, copied exactly, with its tests.
-2. **Key exchange first, signatures second.** Traffic recorded today can be decrypted later ("harvest now, decrypt later", HNDL). Forged signatures only matter once a quantum computer exists, but long-lived signing keys (roots, firmware, code signing, keys valid for years) take years to rotate, so plan them now.
+2. **Key exchange first, signatures right behind.** Traffic recorded today can be decrypted later ("harvest now, decrypt later", HNDL). Forged signatures need a working break, but long-lived signing keys (roots, firmware, code signing, keys valid for years) take years to rotate, so start now. Since the Dec 2026 NSA advisory, don't assume a break needs a quantum computer (why-now.md): don't treat 256-bit ECC signatures (P-256, Ed25519) as safe for years.
 3. **Hybrid during transition.** Key agreement uses `X25519MLKEM768` (classical + PQ), not classical-only, and not pure PQ unless a mandate (e.g. CNSA 2.0) requires it.
 4. **Symmetric crypto and hashes are fine at size:** AES-256-GCM, ChaCha20-Poly1305, SHA-256+, SHA-3, HMAC-SHA-256+, HKDF, Argon2id. Use AES-256 rather than AES-128 for long-lived data.
 5. **Crypto agility:** algorithms live in config/one module; every ciphertext, signature, token and key carries an algorithm id + key id (`alg`, `kid`, version), so rotation is a config change.
 6. **Fallback is a phase, not the end state.** Recipes ship `PQ-hybrid first, classical last` so old clients still connect. *Done* = you measured the negotiated group (patterns.md → "Rollout") and removed the classical fallback, or recorded why not.
 7. **Exceptions are written down.** Anything that can't move yet goes in `CRYPTO.md` (owner, reason, review date) and `.pq-scan-ignore`.
+8. **Interim classical, when PQ isn't available yet.** For new private roots, CAs and long-lived keys where ML-DSA isn't supported, use RSA-3072+ or P-384, which is the NSA advisory's base size for roots, and record an exception. Don't create new long-lived P-256 or Ed25519 keys.
 
 ## NEW: Build it PQ-ready
 
@@ -47,7 +48,7 @@ Decide each row, then record it in `CRYPTO.md` (template: `references/CRYPTO.tem
 | Webhooks / outbound signatures | Per-partner HMAC-SHA-256 (simplest, PQ-safe) or ML-DSA-65 with context string, `id.timestamp.body`, dual-sign on rotation | ECDSA/RSA keys valid for years | patterns.md → Webhooks |
 | Documents / releases / firmware signing | ML-DSA-65; SLH-DSA or LMS/XMSS for roots, firmware, code signing | RSA/ECDSA-only for new long-lived keys | algorithms.md |
 | Passwords | Argon2id / scrypt / bcrypt (unchanged) | — | — |
-| SSH | `KexAlgorithms mlkem768x25519-sha256,sntrup761x25519-sha512,...` (OpenSSH 9.9+/10 default); ed25519 host keys (no PQ host keys yet → exception) | `diffie-hellman-group*`, `ssh-rsa` | recipes.md → SSH |
+| SSH | `KexAlgorithms mlkem768x25519-sha256,...` (default since OpenSSH 10.0); host/user keys `ssh-mldsa44-ed25519` (OpenSSH 10.6+), ed25519 fallback for old clients | `diffie-hellman-group*`, `ssh-rsa` | recipes.md → SSH |
 | Mobile clients | Verify the HTTP stack offers X25519MLKEM768 (iOS 26+ system TLS; Android: check OkHttp/Conscrypt/Cronet version) | Assuming the server alone makes the link PQ | patterns.md → Mobile |
 | Blockchain / wallets | Chain-mandated secp256k1/Ed25519: isolate signer behind one interface, no address reuse, follow the chain's PQ plan; make all off-chain crypto PQ now | Treating on-chain ECDSA as PQ-safe | recipes.md → Blockchain |
 
@@ -91,8 +92,8 @@ Rank by **how long the secret must stay secret** (for encryption) or **how long 
 |---|---|---|
 | **Critical** | Key exchange / public-key encryption protecting data that must stay secret more than ~5 years, over networks | Public TLS group config, RSA-OAEP/ECIES on stored PII, VPN, X25519-only app protocols |
 | **High** | Long-lived signing keys (valid ≥ 1 year), legacy TLS, classical KMS keys | Root/intermediate CA, code/firmware/release signing, IdP/SSO keys, webhook keys valid for years, custody keys |
-| **Medium** | Short-lived auth signatures, SSH KEX, TLS 1.2 floor, crypto deps | JWTs ≤ 1 day, session signing, internal mTLS |
-| **Low** | Informational / classical hygiene | AES-128 → 256, MD5/SHA-1, SSH host keys (no PQ option yet) |
+| **Medium** | Short-lived auth signatures, SSH KEX and host/user keys, TLS 1.2 floor, crypto deps | JWTs ≤ 1 day, session signing, internal mTLS, `ssh-ed25519` keys |
+| **Low** | Informational / classical hygiene | AES-128 → 256, MD5/SHA-1 |
 
 The scanner's severities follow this table, but it can't know lifetimes. Raise a finding's priority when its data or key lives long.
 

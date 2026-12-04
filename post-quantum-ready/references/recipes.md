@@ -20,7 +20,7 @@
 | Caddy | 2.10.0+ | (Go 1.27 now has ML-DSA; check Caddy's release notes) |
 | Traefik | 3.4.2+, 2.11.26+ | (same) |
 | Browsers | Chrome/Edge 131+, Firefox 132+ (135+ for QUIC), Safari / iOS / macOS 26+ | no ML-DSA certs yet (Chrome: Merkle Tree Certs planned) |
-| OpenSSH | 9.9+ `mlkem768x25519-sha256`, **default in 10.0+**; `sntrup761x25519-sha512` since 9.0 | no PQ host/user keys |
+| OpenSSH | 9.9+ `mlkem768x25519-sha256`, **default in 10.0+**; `sntrup761x25519-sha512` since 9.0 | **10.6+**: hybrid host/user keys `ssh-mldsa44-ed25519`; **10.6p2+** also as CA signature algorithm (10.4 had an experimental, incompatible version) |
 
 ## Check an endpoint
 
@@ -107,18 +107,30 @@ rustls ≥ 0.23.27 with the `aws-lc-rs` provider negotiates X25519MLKEM768 by de
 ## SSH
 
 ```
-# sshd_config / ssh_config: PQ first, classical last for old clients
+# sshd_config (OpenSSH 10.6+): PQ first, classical last for old clients
 KexAlgorithms mlkem768x25519-sha256,sntrup761x25519-sha512,curve25519-sha256
-HostKey /etc/ssh/ssh_host_ed25519_key      # no PQ host keys exist yet: record as exception; drop RSA/DSA host keys
+HostKey /etc/ssh/ssh_host_mldsa44-ed25519_key
+HostKey /etc/ssh/ssh_host_ed25519_key
+HostKeyAlgorithms ssh-mldsa44-ed25519,ssh-ed25519
+PubkeyAcceptedAlgorithms ssh-mldsa44-ed25519,ssh-ed25519
 ```
-OpenSSH config lines can't hold trailing comments, so put scanner exceptions in `.pq-scan-ignore`.
+```bash
+ssh-keygen -t mldsa44-ed25519 -f /etc/ssh/ssh_host_mldsa44-ed25519_key -N ''   # host key
+ssh-keygen -t mldsa44-ed25519                                                   # user key -> ~/.ssh/id_mldsa44-ed25519 (check the printed path)
+```
+- Keys made with OpenSSH 10.4's experimental `mldsa44-ed25519` scheme are incompatible: regenerate them on 10.6.
+- Rotate `known_hosts` / `authorized_keys` to the new keys. Remove the ed25519 fallback once every client is on 10.6+.
+- Since 10.1, `ssh` warns when a connection uses non-PQ key exchange. In 10.6, sshd logs it too (`WarnWeakCrypto`, on by default), so grep server logs to find old clients before you remove the classical fallback.
+- On OpenSSH < 10.6, keep ed25519 host keys, record an exception and plan the upgrade.
+- OpenSSH config lines can't hold trailing comments, so put scanner exceptions in `.pq-scan-ignore`.
 
 ## Cloud
 
 - **Cloudflare:**
   - Visitor→edge is PQ by default.
-  - Enable PQ to origin; the origin needs OpenSSL 3.5+ or equivalent.
-  - Cloudflare Tunnel and WARP carry internal traffic over PQ.
+  - Cloudflare→origin supports PQ encryption, and PQ authentication with a private CA. The origin needs OpenSSL 3.5+ or equivalent.
+  - An origin that can't do PQ yet can sit behind Cloudflare Tunnel, which already uses PQ encryption. Cloudflare Access can carry SSH.
+  - Cloudflare plans free PQ Merkle Tree Certificates from Q1 2027, and PQ JWTs on its own interfaces by Q2 2027.
 - **AWS:**
   - ALB/NLB: set the listener explicitly to a PQ policy. AWS recommends `ELBSecurityPolicy-TLS13-1-2-Res-PQ-2025-09` or `ELBSecurityPolicy-TLS13-1-2-FIPS-PQ-2025-09`; there's also `ELBSecurityPolicy-TLS13-1-2-PQ-2025-09`.
   - KMS, ACM and Secrets Manager endpoints support hybrid PQ TLS.
